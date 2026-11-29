@@ -52,8 +52,7 @@ tail -n 15 Downloads/dog.log  # 329d99a9/tailheaded.png
 Resume `background_dog` with `SIGCONT` to get the path.
 
 ```bash
-pid=$(pgrep -n background_dog)
-kill -CONT "$pid"
+pkill -CONT background_dog
 # /regular_paw_storage/0d6f93b0acc6d18c/Background_dog.png
 ```
 
@@ -83,10 +82,7 @@ Join the fragments in numeric order, from `-50` to `49`.
 
 ```bash
 cd "Videos/Scattered dog"
-for i in $(seq -50 49); do
-  cat "./$i"
-done > /tmp/scattered.png
-file /tmp/scattered.png  # PNG, 300 x 195
+cat -- {-50..49} > /tmp/scattered.png  # PNG, 300 x 195
 ```
 
 ## ShyDog
@@ -95,12 +91,8 @@ Use `file` to find the PNG among the `*_Maybe_Dog_*` files.
 
 ```bash
 cd "Videos/Shy dog"
-for f in *_Maybe_Dog_*; do
-  if file -b -- "$f" | grep -q '^PNG'; then
-    printf '%s\n' "$f"
-  fi
-done
-# PIC_Maybe_Dog_61553489.png (150 x 200)
+file *_Maybe_Dog_* | grep -i 'png image'
+# PIC_Maybe_Dog_61553489.png:      PNG image data, 150 x 200, 8-bit colormap, non-interlaced
 ```
 
 ## InsecureDog
@@ -110,9 +102,7 @@ We can check a specific filename in `super_secret/` even though we can’t list 
 ```Doguments/secret_stuff/remember.txt ``` says the name before .png is four letters long and uses only D, O, G.
 ```
 cd Doguments/secret_stuff
-for a in D O G; do for b in D O G; do for c in D O G; do for d in D O G; do
-  f="super_secret/$a$b$c$d.png"; [ -f "$f" ] && echo "$f"
-done; done; done; done
+ls -d super_secret/{D,O,G}{D,O,G}{D,O,G}{D,O,G}.png 2>/dev/null
 # -> super_secret/DODG.png   (PNG, 300 x 225)
 ```
 
@@ -122,10 +112,7 @@ The current files in `frames/` are stubs. Git history contains the three blobs u
 
 ```bash
 cd Doguments/auto_petter
-git cat-file blob 221288240e97 > /tmp/p1
-git cat-file blob 82ef5bcd787d > /tmp/p2
-git cat-file blob dfd574e9c801 > /tmp/p3
-cat /tmp/p1 /tmp/p2 /tmp/p3 > /tmp/mascot.png
+for h in 221288240e97 82ef5bcd787d dfd574e9c801; do git cat-file blob "$h"; done > /tmp/mascot.png
 file /tmp/mascot.png  # PNG, 300 x 200
 ```
 ---
@@ -215,57 +202,33 @@ It repeats until the forest writes the flag to `/home/ctf/flag.txt`.
 
 ```c
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <dirent.h>
 #include <signal.h>
 #include <unistd.h>
-#include <ctype.h>
+#include <glob.h>
 
 int main(void) {
+    glob_t g;
     for (;;) {
-        DIR *d = opendir("/proc");
-        struct dirent *e;
-        while (d && (e = readdir(d))) {
-            if (!isdigit((unsigned char)e->d_name[0]))
-                continue;
-
-            char path[300], buf[512];
-            snprintf(path, sizeof path, "/proc/%s/stat", e->d_name);
-            FILE *f = fopen(path, "r");
-            if (!f)
-                continue;
-            int n = fread(buf, 1, sizeof buf - 1, f);
-            fclose(f);
-            buf[n > 0 ? n : 0] = 0;
-
-            /* stat is "pid (comm) state ppid ...": name after '(', state and ppid after last ')' */
-            char *open = strchr(buf, '(');
-            char *close = strrchr(buf, ')');
-            if (!open || !close)
-                continue;
-            char state = 0;
-            int ppid = 0;
-            sscanf(close + 2, "%c %d", &state, &ppid);
-
-            /* a dead princess is a zombie named princess_*; her parent is the cursed cabin */
-            if (state == 'Z' && ppid > 1 && strncmp(open + 1, "princess_", 9) == 0)
+        glob("/proc/[0-9]*/stat", 0, 0, &g);
+        for (char **p = g.gl_pathv; *p; p++) {
+            char comm[32], st; int ppid;
+            FILE *f = fopen(*p, "r");
+            if (!f) continue;
+            if (fscanf(f, "%*d (%31[^)]) %c %d", comm, &st, &ppid) == 3
+                && st == 'Z' && ppid > 1 && !strncmp(comm, "princess_", 9))
                 kill(ppid, SIGKILL);
+            fclose(f);
         }
-        if (d)
-            closedir(d);
-
+        globfree(&g);
         FILE *f = fopen("/home/ctf/flag.txt", "r");
         if (f) {
-            char line[256];
-            int ok = fgets(line, sizeof line, f) && strstr(line, "threadctf");
+            char l[256];
+            if (fgets(l, sizeof l, f) && strstr(l, "threadctf"))
+                { fputs(l, stdout); return 0; }
             fclose(f);
-            if (ok) {
-                fputs(line, stdout);
-                return 0;
-            }
         }
-        usleep(300000);   /* 0.3s between scans */
+        usleep(300000);
     }
 }
 ```
