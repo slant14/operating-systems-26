@@ -33,10 +33,17 @@ nano dog.log
 # check end of path
 cat dog.log
 ```
+## 02Mute_Dog
+```bash
+cd Programs
+./mute_dog &> err.txt
+cat err.txt
+```
 ## 02Rem_Dog
 ```bash
 cd Doguments/unsorted
 grep -l -i "d8888888888b." * | xargs rm
+# d8888888888b. is a part of angry dog ascii art
 ```
 ## 02ScatteredDog
 ```bash
